@@ -98,6 +98,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.crow{grid-template-columns:minmax(0,1fr) 6em auto auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 header .hb{background:#fff;color:#1d2bd8;border:0;font-weight:600;align-self:center}
+body:not(.boss) .jefe{display:none!important}body.boss .trab{display:none!important}
 </style>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
@@ -106,12 +107,12 @@ header .hb{background:#fff;color:#1d2bd8;border:0;font-weight:600;align-self:cen
 </head>
 <body>
 <header><div class="wrap">
-  <div><h1>Turnos Quitralco</h1><p>Muestreo de centros y procesamiento en bodega, en parejas, asignados por horas acumuladas.</p></div>
+  <div><h1>Turnos Quitralco</h1><p>Muestreo de centros y procesamiento en bodega, en parejas, asignados por días trabajados.</p></div>
   <div class="acts" style="align-self:center"><span class="role" id="role">Cargando…</span><button class="hb" id="login">Ingresar como jefe</button></div>
   <nav role="tablist">
     <button role="tab" data-tab="cal" aria-selected="true">Calendario</button>
-    <button role="tab" data-tab="reg" aria-selected="false">Registro</button>
-    <button role="tab" data-tab="cfg" aria-selected="false">Trabajadores y centros</button>
+    <button role="tab" class="jefe" data-tab="reg" aria-selected="false">Registro</button>
+    <button role="tab" class="jefe" data-tab="cfg" aria-selected="false">Trabajadores y centros</button>
   </nav>
 </div></header>
 <main class="wrap">
@@ -126,13 +127,14 @@ header .hb{background:#fff;color:#1d2bd8;border:0;font-weight:600;align-self:cen
           <button id="next" aria-label="Mes siguiente">›</button>
         </div>
         <div class="cal" id="cal"></div>
-        <p class="small">Toca un turno para ver los centros, dejar una nota o ver el historial de cambios.</p>
+        <p class="small trab">Toca un turno para ver los centros o dejar una observación.</p><p class="small jefe">Toca un turno para verlo y pulsa “Editar o cambiar turno” para corregir trabajadores, fechas, faena, centros o días trabajados. También puedes editar desde la pestaña Registro.</p>
       </div>
       <aside>
-        <div class="card sug" id="sug"></div>
+        <div class="card sug jefe" id="sug"></div>
         <div class="card" id="ahora"></div>
-        <div class="card"><h3>Horas acumuladas</h3><div class="bars" id="bars"></div><p class="small" id="dif"></p></div>
-        <div class="card"><h3>Notas abiertas</h3><div id="nacts"></div><ul class="nl" id="notas"></ul></div>
+        <div class="card jefe"><h3>Días trabajados</h3><div class="bars" id="bars"></div><p class="small" id="dif"></p></div>
+        <div class="card trab"><h3>¿Tienes un inconveniente?</h3><p class="small" style="margin:6px 0 0">Toca tu turno en el calendario y deja tu observación en el formulario del final. El jefe la revisa y, si hace falta, cambia el turno.</p></div>
+        <div class="card jefe"><h3>Notas abiertas</h3><div id="nacts"></div><ul class="nl" id="notas"></ul></div>
       </aside>
     </div>
   </section>
@@ -180,7 +182,8 @@ const allC=()=>(C().areas||[]).flatMap(a=>(a.centros||[]).map(c=>({...c,area:a.n
 const cn=id=>allC().find(c=>c.id===id)?.nombre||'(centro eliminado)';
 const dias=t=>+t.dias||7;
 const endOf=t=>ds(add(pd(t.inicio),dias(t)-1));
-const hrsT=(t,w)=>+(t.horas?.[w]??dias(t)*C().horasDia);
+const hrsT=(t,w)=>+(t.diasW?.[w]??dias(t));
+const dd=n=>{n=Math.round(n*10)/10;return n+(n===1?' día':' días')};
 const uidGen=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const sorted=()=>[...turnos].sort((a,b)=>a.inicio<b.inicio?-1:a.inicio>b.inicio?1:0);
 const deT=(n,t)=>n.turno?n.turno===t.id:!!(n.fecha&&n.fecha>=t.inicio&&n.fecha<=endOf(t));
@@ -200,7 +203,7 @@ function proxInicio(tipo){let m='';for(const t of turnos){if(tipo&&tipoOf(t)!==t
 function status(t,err){const s=$('#status');s.hidden=!t;s.className='msg'+(err?' err':'');s.textContent=t||''}
 
 function renderAll(){renderRole();renderCal();renderSide();renderReg();if(tab==='cfg'&&!draft)renderCfg();if(openId&&$('#dlg').open&&$('#dlg').dataset.mode==='ver')verTurno(openId,true)}
-function renderRole(){$('#role').textContent=boss?'Vista jefe':'Vista trabajador';const n=notas.filter(x=>!x.resuelta).length;$('[data-tab=cal]').innerHTML='Calendario'+(n?`<b>${n}</b>`:'')}
+function renderRole(){document.body.classList.toggle('boss',boss);if(!boss&&tab!=='cal'){tab='cal';document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab==='cal'));['cal','reg','cfg'].forEach(v=>$('#v-'+v).hidden=v!=='cal')}$('#role').textContent=boss?'Vista jefe':'Vista trabajador';const n=boss?notas.filter(x=>!x.resuelta).length:0;$('[data-tab=cal]').innerHTML='Calendario'+(n?`<b>${n}</b>`:'')}
 
 function renderCal(){
   $('#mes').textContent=month.toLocaleDateString('es-CL',{month:'long',year:'numeric'});
@@ -210,7 +213,7 @@ function renderCal(){
     const s=ds(d),ts=turnos.filter(t=>t.inicio<=s&&endOf(t)>=s);
     h+=`<div class="day${d.getMonth()!==month.getMonth()?' out':''}${s===td?' hoy':''}"><span class="n">${d.getDate()}</span>${ts.map(t=>{
       const st=t.inicio===s,en=endOf(t)===s,nn=notas.filter(n=>deT(n,t)&&!n.resuelta).length;
-      return `<button class="band ${tipoOf(t)==='muestreo'?'tm':'tb'}${st?' st':''}${en?' en':''}" data-t="${esc(t.id)}" aria-label="${esc(cat(tipoOf(t)).nombre)}: ${esc((t.pareja||[]).map(wn).join(' y '))}">${st||d.getDay()===1?`<em>${esc(cat(tipoOf(t)).corto)}</em>`:''}${(t.pareja||[]).map(w=>`<i style="background:${wc(w)}"><span class="full">${esc(wn(w).split(' ')[0]+(wn(w).split(' ')[1]&&/^\d+$/.test(wn(w).split(' ')[1])?' '+wn(w).split(' ')[1]:''))}</span><span class="ini">${esc(ini(wn(w)))}</span></i>`).join('')}${nn?`<b class="dot">${nn}</b>`:''}</button>`}).join('')}</div>`;
+      return `<button class="band ${tipoOf(t)==='muestreo'?'tm':'tb'}${st?' st':''}${en?' en':''}" data-t="${esc(t.id)}" aria-label="${esc(cat(tipoOf(t)).nombre)}: ${esc((t.pareja||[]).map(wn).join(' y '))}">${st||d.getDay()===1?`<em>${esc(cat(tipoOf(t)).corto)}</em>`:''}${(t.pareja||[]).map(w=>`<i style="background:${wc(w)}"><span class="full">${esc(wn(w).split(' ')[0]+(wn(w).split(' ')[1]&&/^\d+$/.test(wn(w).split(' ')[1])?' '+wn(w).split(' ')[1]:''))}</span><span class="ini">${esc(ini(wn(w)))}</span></i>`).join('')}${boss&&nn?`<b class="dot">${nn}</b>`:''}</button>`}).join('')}</div>`;
     d=add(d,1);
     if(i===34&&d.getMonth()!==month.getMonth())break;
   }
@@ -222,14 +225,14 @@ function renderSide(){
   const res=[];
   $('#sug').innerHTML=`<h3>Próximos turnos sugeridos</h3>`+cats().map(c=>{const ini0=proxInicio(c.id),fin0=ds(add(pd(ini0),C().dias-1)),sug=sugerir(null,ini0,fin0,res.filter(r=>r.i<=fin0&&r.f>=ini0).flatMap(r=>r.w));res.push({i:ini0,f:fin0,w:sug});
     return `<div style="margin-top:14px"><strong>${esc(c.nombre)}</strong>${c.lugar?` <span class="small">· ${esc(c.lugar)}</span>`:''}<p class="small" style="margin:2px 0 0">${esc(fd(ini0))} al ${esc(fd(fin0))}</p>
-    ${sug.length===2?`<div class="pair">${sug.map(chip).join('')}</div><p class="small" style="margin:0 0 8px">Llevan menos horas y están libres esas fechas (${sug.map(w=>esc(wn(w))+': '+h[w]+' h').join(', ')}).</p>`:'<p class="small">No hay dos trabajadores activos libres en esas fechas.</p>'}
+    ${sug.length===2?`<div class="pair">${sug.map(chip).join('')}</div><p class="small" style="margin:0 0 8px">Llevan menos días y están libres esas fechas (${sug.map(w=>esc(wn(w))+': '+dd(h[w])).join(', ')}).</p>`:'<p class="small">No hay dos trabajadores activos libres en esas fechas.</p>'}
     ${boss?`<button class="pri" data-asig="${esc(c.id)}">Asignar ${esc(c.corto.toLowerCase())}</button>`:''}</div>`}).join('')+(boss?'':'<p class="small">El jefe confirma o cambia estas sugerencias.</p>');
   const s=today(),cur=turnos.filter(t=>t.inicio<=s&&endOf(t)>=s);
-  $('#ahora').innerHTML=`<h3>Turno en curso</h3>${cur.length?cur.map(t=>`<strong>${esc(cat(tipoOf(t)).nombre)}</strong><div class="pair">${(t.pareja||[]).map(chip).join('')}</div><p class="small">Hasta el ${esc(fd(endOf(t)))} · ${tipoOf(t)==='muestreo'?(t.centros||[]).length+' centros':esc(cat(tipoOf(t)).lugar)}</p><button class="link" data-t="${esc(t.id)}">Ver detalle</button>`).join(''):'<p class="small">No hay un turno asignado para hoy.</p>'}`;
+  $('#ahora').innerHTML=`<h3>Turno en curso</h3>${cur.length?cur.map(t=>`<strong>${esc(cat(tipoOf(t)).nombre)}</strong><div class="pair">${(t.pareja||[]).map(chip).join('')}</div><p class="small">Hasta el ${esc(fd(endOf(t)))} · ${tipoOf(t)==='muestreo'?(t.centros||[]).length+' centros':esc(cat(tipoOf(t)).lugar)}</p><button class="link" data-t="${esc(t.id)}">Ver detalle</button>${boss?` <button class="link" data-edit="${esc(t.id)}">Editar</button>`:''}`).join(''):'<p class="small">No hay un turno asignado para hoy.</p>'}`;
   const ht=horasTipo(),ws=C().trabajadores,max=Math.max(1,...ws.map(w=>h[w.id]));
-  $('#bars').innerHTML=[...ws].sort((a,b)=>h[a.id]-h[b.id]).map(w=>`<div class="bar"><span>${esc(w.nombre)}${w.activo===false?' <span class="small">(inactivo)</span>':''}</span><div class="tr"><div style="width:${h[w.id]/max*100}%;background:${wc(w.id)}"></div></div><span>${h[w.id]} h</span></div><div class="small" style="margin-top:-6px">${cats().map(c=>esc(c.corto)+': '+(ht[w.id]?.[c.id]||0)+' h').join(' · ')}</div>`).join('');
+  $('#bars').innerHTML=[...ws].sort((a,b)=>h[a.id]-h[b.id]).map(w=>`<div class="bar"><span>${esc(w.nombre)}${w.activo===false?' <span class="small">(inactivo)</span>':''}</span><div class="tr"><div style="width:${h[w.id]/max*100}%;background:${wc(w.id)}"></div></div><span>${dd(h[w.id])}</span></div><div class="small" style="margin-top:-6px">${cats().map(c=>esc(c.corto)+': '+dd(ht[w.id]?.[c.id]||0)).join(' · ')}</div>`).join('');
   const act=ws.filter(w=>w.activo!==false).map(w=>h[w.id]);
-  $('#dif').textContent=act.length>1?`Diferencia entre quien tiene más y menos horas: ${Math.max(...act)-Math.min(...act)} h.`:'';
+  $('#dif').textContent=act.length>1?`Diferencia entre quien tiene más y menos días: ${dd(Math.max(...act)-Math.min(...act))}.`:'';
   const ab=notas.filter(n=>!n.resuelta).sort((a,b)=>b.creado-a.creado);
   const fu=C().formUrl&&/^https:\/\//.test(C().formUrl)?C().formUrl:'';
   $('#nacts').innerHTML=(fu?`<p class="small" style="margin:6px 0">Los trabajadores dejan sus observaciones en el <a href="${esc(fu)}" target="_blank" rel="noopener">formulario de observaciones</a>.</p>`:'')+(boss?`<button id="importar">Importar respuestas del formulario</button>`:'');
@@ -239,11 +242,11 @@ function renderSide(){
 function renderReg(){
   const ts=sorted().reverse();
   if(!ts.length){$('#reg').innerHTML='<p class="small">Aún no hay turnos asignados.</p>';return}
-  $('#reg').innerHTML=`<table class="stack"><thead><tr><th>Fechas</th><th>Faena</th><th>Pareja</th><th>Lugar</th><th>Horas</th><th>Notas</th><th>Estado</th></tr></thead><tbody>${ts.map(t=>{const ns=notas.filter(n=>deT(n,t)),ab=ns.filter(n=>!n.resuelta).length;const dif=t.sugerido&&(t.sugerido.slice().sort().join()!==(t.pareja||[]).slice().sort().join());
-    return `<tr data-t="${esc(t.id)}"><td>${esc(fd(t.inicio))} – ${esc(fd(endOf(t)))}</td><td>${esc(cat(tipoOf(t)).corto)}</td><td>${(t.pareja||[]).map(w=>esc(wn(w))).join(' y ')}${dif?'<br><span class="small">Cambiado por el jefe</span>':''}</td><td>${tipoOf(t)==='muestreo'?((t.centros||[]).map(c=>esc(cn(c))).join(', ')||'—'):esc(cat(tipoOf(t)).lugar||'—')}</td><td>${(t.pareja||[]).map(w=>hrsT(t,w)).join(' / ')} h</td><td>${ns.length?ns.length+(ab?` <span class="tag r">${ab} abierta${ab>1?'s':''}</span>`:''):'—'}</td><td>${estado(t)}</td></tr>`}).join('')}</tbody></table>`;
+  $('#reg').innerHTML=`<table class="stack"><thead><tr><th>Fechas</th><th>Faena</th><th>Pareja</th><th>Lugar</th><th>Días</th><th>Notas</th><th>Estado</th><th></th></tr></thead><tbody>${ts.map(t=>{const ns=notas.filter(n=>deT(n,t)),ab=ns.filter(n=>!n.resuelta).length;const dif=t.sugerido&&(t.sugerido.slice().sort().join()!==(t.pareja||[]).slice().sort().join());
+    return `<tr data-t="${esc(t.id)}"><td>${esc(fd(t.inicio))} – ${esc(fd(endOf(t)))}</td><td>${esc(cat(tipoOf(t)).corto)}</td><td>${(t.pareja||[]).map(w=>esc(wn(w))).join(' y ')}${dif?'<br><span class="small">Cambiado por el jefe</span>':''}</td><td>${tipoOf(t)==='muestreo'?((t.centros||[]).map(c=>esc(cn(c))).join(', ')||'—'):esc(cat(tipoOf(t)).lugar||'—')}</td><td>${(t.pareja||[]).map(w=>hrsT(t,w)).join(' / ')} días</td><td>${ns.length?ns.length+(ab?` <span class="tag r">${ab} abierta${ab>1?'s':''}</span>`:''):'—'}</td><td>${estado(t)}</td><td><button data-edit="${esc(t.id)}">Editar</button></td></tr>`}).join('')}</tbody></table>`;
 }
 
-function csv(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';return [['Inicio','Fin','Faena','Trabajador A','Trabajador B','Horas A','Horas B','Centros','Notas','Comentario jefe'].map(q).join('\t'),...sorted().map(t=>{const p=t.pareja||[];return [t.inicio,endOf(t),cat(tipoOf(t)).nombre,wn(p[0]),wn(p[1]),hrsT(t,p[0]),hrsT(t,p[1]),(tipoOf(t)==='muestreo'?(t.centros||[]).map(cn).join(', '):cat(tipoOf(t)).lugar),notas.filter(n=>deT(n,t)).map(n=>nnm(n)+': '+n.texto).join(' | '),t.comentario||''].map(q).join('\t')})].join('\n')}
+function csv(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';return [['Inicio','Fin','Faena','Trabajador A','Trabajador B','Días A','Días B','Centros','Notas','Comentario jefe'].map(q).join('\t'),...sorted().map(t=>{const p=t.pareja||[];return [t.inicio,endOf(t),cat(tipoOf(t)).nombre,wn(p[0]),wn(p[1]),hrsT(t,p[0]),hrsT(t,p[1]),(tipoOf(t)==='muestreo'?(t.centros||[]).map(cn).join(', '):cat(tipoOf(t)).lugar),notas.filter(n=>deT(n,t)).map(n=>nnm(n)+': '+n.texto).join(' | '),t.comentario||''].map(q).join('\t')})].join('\n')}
 
 function centrosHtml(t){const by={};for(const c of t.centros||[]){const x=allC().find(y=>y.id===c);const a=x?.area||'Otros';(by[a]=by[a]||[]).push(x?.nombre||'(centro eliminado)')}const ks=Object.keys(by);return ks.length?ks.map(a=>`<div><div class="area">${esc(a)}</div><div class="small">${by[a].map(esc).join(', ')}</div></div>`).join(''):'<p class="small">Sin centros asignados.</p>'}
 
@@ -254,18 +257,18 @@ function verTurno(id,keep){
   const ns=notas.filter(n=>deT(n,t)).sort((a,b)=>a.creado-b.creado);
   dlg.innerHTML=`<div class="dh2"><div><h2>${esc(fd(t.inicio))} – ${esc(fd(endOf(t)))}</h2><p class="small" style="margin:4px 0 0">${esc(cat(tipoOf(t)).nombre)} · ${estado(t)} · ${dias(t)} días</p></div><button id="cerrar" aria-label="Cerrar">✕</button></div>
   <div class="db">
-    <div><div class="pair">${(t.pareja||[]).map(w=>chip(w)+`<span class="small">${hrsT(t,w)} h</span>`).join('')}</div>
-    ${t.sugerido&&t.sugerido.slice().sort().join()!==(t.pareja||[]).slice().sort().join()?`<p class="small">El sistema sugería a ${t.sugerido.map(w=>esc(wn(w))).join(' y ')}.</p>`:''}</div>
+    <div><div class="pair">${(t.pareja||[]).map(w=>chip(w)+(boss?`<span class="small">${dd(hrsT(t,w))}</span>`:'')).join('')}</div>
+    ${boss&&t.sugerido&&t.sugerido.slice().sort().join()!==(t.pareja||[]).slice().sort().join()?`<p class="small">El sistema sugería a ${t.sugerido.map(w=>esc(wn(w))).join(' y ')}.</p>`:''}</div>
     ${tipoOf(t)==='muestreo'?`<div><h3>Centros a muestrear</h3>${centrosHtml(t)}</div>`:`<div><h3>Lugar</h3><p class="small" style="margin:4px 0 0">${esc(cat(tipoOf(t)).lugar||'—')}</p></div>`}
     ${t.comentario?`<div class="note"><strong>Indicaciones del jefe</strong><p>${esc(t.comentario)}</p></div>`:''}
     ${boss?`<div class="acts"><button class="pri" id="editar">Editar o cambiar turno</button><button class="danger" id="borrar">Eliminar turno</button></div><div id="conf"></div>`:''}
     <div><h3>Notas y observaciones</h3><div style="display:grid;gap:8px;margin-top:8px">${ns.length?ns.map(n=>`<div class="note${n.resuelta?'':' open'}"><div><strong>${esc(nnm(n))}</strong> <span class="small">${esc(ft(n.creado))}</span> <span class="tag${n.resuelta?'':' r'}">${n.resuelta?'Resuelta':'Abierta'}</span></div><p>${esc(n.texto)}</p>${n.respuesta?`<div class="rep"><strong>Respuesta del jefe:</strong> ${esc(n.respuesta)}</div>`:''}
       ${boss?(n.resuelta?`<button class="link" data-reab="${esc(n.id)}">Reabrir</button>`:`<div class="acts" style="margin-top:8px"><input id="r-${esc(n.id)}" placeholder="Respuesta (opcional)" style="flex:1 1 200px;width:auto"><button data-res="${esc(n.id)}">Marcar resuelta</button></div>`):''}</div>`).join(''):'<p class="small">Nadie ha dejado notas en este turno.</p>'}</div></div>
-    ${canWrite&&db?`<form id="nform" class="abox"><strong>Dejar una nota</strong><span class="small">Si tienes un inconveniente con este turno, avísale aquí al jefe.</span>
+    ${canWrite&&db?`<form id="nform" class="abox"><strong>Formulario de observaciones</strong><span class="small">Si tienes un inconveniente con este turno, avísale aquí al jefe.</span>
       <label>Quién escribe<select id="nw" required><option value="">Elige tu nombre</option>${C().trabajadores.map(w=>`<option value="${esc(w.id)}"${draftW===w.id?' selected':''}>${esc(w.nombre)}</option>`).join('')}${boss?'<option value="jefe">Jefe</option>':''}</select></label>
       <label>Nota u observación<textarea id="ntxt" required maxlength="1000" placeholder="Ej.: tengo control médico el martes, ¿puedo cambiar con alguien?">${esc(draftTxt)}</textarea></label>
       <div><button class="pri">Enviar nota</button> <span id="nerr" class="warn"></span></div></form>`:''}
-    ${(t.historial||[]).length?`<div><h3>Historial de cambios</h3><ul class="hist">${t.historial.slice().reverse().map(x=>`<li>${esc(ft(x.t))}: ${esc(x.txt)}</li>`).join('')}</ul></div>`:''}
+    ${boss&&(t.historial||[]).length?`<div><h3>Historial de cambios</h3><ul class="hist">${t.historial.slice().reverse().map(x=>`<li>${esc(ft(x.t))}: ${esc(x.txt)}</li>`).join('')}</ul></div>`:''}
   </div>`;
   if(!dlg.open)dlg.showModal();
 }
@@ -276,15 +279,15 @@ function editor(id,tipo){
   const i0=old?old.inicio:proxInicio(tipo),f0=old?endOf(old):ds(add(pd(i0),C().dias-1));
   const sug=sugerir(id,i0,f0),h=horas(id);
   const t=old||{tipo,inicio:i0,dias:C().dias,pareja:sug.slice(),centros:allC().filter(c=>c.activo!==false).map(c=>c.id),comentario:''};
-  const opts=sel=>C().trabajadores.filter(w=>w.activo!==false||(t.pareja||[]).includes(w.id)).map(w=>`<option value="${esc(w.id)}"${sel===w.id?' selected':''}>${esc(w.nombre)} · ${h[w.id]} h</option>`).join('');
+  const opts=sel=>C().trabajadores.filter(w=>w.activo!==false||(t.pareja||[]).includes(w.id)).map(w=>`<option value="${esc(w.id)}"${sel===w.id?' selected':''}>${esc(w.nombre)} · ${dd(h[w.id])}</option>`).join('');
   const centros=(C().areas||[]).map(a=>{const cs=(a.centros||[]).filter(c=>c.activo!==false||(t.centros||[]).includes(c.id));return cs.length?`<div class="area">${esc(a.nombre)}</div>${cs.map(c=>`<label class="ck"><input type="checkbox" name="ce" value="${esc(c.id)}"${(t.centros||[]).includes(c.id)?' checked':''}>${esc(c.nombre)}${c.activo===false?' <span class="small">(inactivo)</span>':''}</label>`).join('')}`:''}).join('');
   dlg.innerHTML=`<form id="eform"><div class="dh2"><h2>${old?'Editar turno':'Asignar turno'}</h2><button type="button" id="cerrar" aria-label="Cerrar">✕</button></div>
   <div class="db">
     <label>Tipo de faena<select id="et">${cats().map(c=>`<option value="${esc(c.id)}"${c.id===tipo?' selected':''}>${esc(c.nombre)}</option>`).join('')}</select></label>
-    <div class="note"><strong>Sugerencia del sistema:</strong> ${sug.map(w=>esc(wn(w))+' ('+h[w]+' h)').join(' y ')||'—'} <button type="button" class="link" id="usug">Usar sugerencia</button></div>
+    <div class="note"><strong>Sugerencia del sistema:</strong> ${sug.map(w=>esc(wn(w))+' ('+dd(h[w])+')').join(' y ')||'—'} <button type="button" class="link" id="usug">Usar sugerencia</button></div>
     <div class="row"><label>Inicio<input type="date" id="ei" value="${esc(t.inicio)}" required></label><label>Días<input type="number" id="ed" min="1" max="31" value="${dias(t)}" required></label></div>
     <div class="row"><label>Trabajador A<select id="ea" required>${opts(t.pareja?.[0])}</select></label><label>Trabajador B<select id="eb" required>${opts(t.pareja?.[1])}</select></label></div>
-    <div class="row"><label>Horas de A en este turno<input type="number" id="ha" min="0" step="0.5" value="${t.pareja?.[0]&&old?hrsT(t,t.pareja[0]):dias(t)*C().horasDia}"></label><label>Horas de B en este turno<input type="number" id="hb" min="0" step="0.5" value="${t.pareja?.[1]&&old?hrsT(t,t.pareja[1]):dias(t)*C().horasDia}"></label></div>
+    <div class="row"><label>Días trabajados por A<input type="number" id="ha" min="0" step="0.5" value="${t.pareja?.[0]&&old?hrsT(t,t.pareja[0]):dias(t)}"></label><label>Días trabajados por B<input type="number" id="hb" min="0" step="0.5" value="${t.pareja?.[1]&&old?hrsT(t,t.pareja[1]):dias(t)}"></label></div>
     <div id="cwrap"${tipo==='muestreo'?'':' hidden'}><strong>Centros a muestrear</strong><div class="cks">${centros||'<p class="small">No hay centros activos. Agrégalos en “Trabajadores y centros”.</p>'}</div></div>
     <label>Indicaciones para la pareja<textarea id="ec" maxlength="1000">${esc(t.comentario||'')}</textarea></label>
     ${old?'<label>Motivo del cambio (queda en el historial)<input id="em" maxlength="300" placeholder="Ej.: cambio por licencia médica"></label>':''}
@@ -293,7 +296,7 @@ function editor(id,tipo){
   </div></form>`;
   dlg.dataset.id=id||'';
   if(!dlg.open)dlg.showModal();
-  const autoH=()=>{const v=(+$('#ed').value||7)*C().horasDia;$('#ha').value=v;$('#hb').value=v};
+  const autoH=()=>{const v=+$('#ed').value||7;$('#ha').value=v;$('#hb').value=v};
   $('#ed').addEventListener('input',autoH);
   $('#et').addEventListener('change',e=>{$('#cwrap').hidden=e.target.value!=='muestreo'});
   $('#usug').onclick=()=>{if(sug[0])$('#ea').value=sug[0];if(sug[1])$('#eb').value=sug[1]};
@@ -313,10 +316,10 @@ async function guardarTurno(){
   if((choque||doble.length)&&!err.dataset.ok){err.textContent=(choque?`Se cruza con el turno de ${cat(tipo).corto.toLowerCase()} del ${fd(choque.inicio)} (${(choque.pareja||[]).map(wn).join(' y ')}). `:'')+(doble.length?`${doble.map(wn).join(' y ')} ya tiene${doble.length>1?'n':''} otro turno en esas fechas. `:'')+'Pulsa Guardar otra vez para guardarlo igual.';err.dataset.ok='1';return}
   const centros=tipo==='muestreo'?[...document.querySelectorAll('input[name=ce]:checked')].map(x=>x.value):[];
   const sug=sugerir(id,ini,fin);
-  const data={tipo,inicio:ini,dias:d,pareja:[a,b],horas:{[a]:+$('#ha').value||0,[b]:+$('#hb').value||0},centros,comentario:$('#ec').value.trim(),sugerido:old?.sugerido||sug,creado:old?.creado||Date.now(),editado:Date.now()};
+  const data={tipo,inicio:ini,dias:d,pareja:[a,b],diasW:{[a]:+$('#ha').value||0,[b]:+$('#hb').value||0},centros,comentario:$('#ec').value.trim(),sugerido:old?.sugerido||sug,creado:old?.creado||Date.now(),editado:Date.now()};
   let txt;
   if(!old){const igual=sug.slice().sort().join()===[a,b].sort().join();txt=`Turno de ${cat(tipo).corto.toLowerCase()} asignado a ${wn(a)} y ${wn(b)}`+(igual?' (según la sugerencia)':` (la sugerencia era ${sug.map(wn).join(' y ')})`)}
-  else{const c=[];if(old.pareja.slice().sort().join()!==[a,b].sort().join())c.push(`pareja ${old.pareja.map(wn).join(' y ')} → ${wn(a)} y ${wn(b)}`);if(tipoOf(old)!==tipo)c.push(`faena ${cat(tipoOf(old)).corto} → ${cat(tipo).corto}`);if(old.inicio!==ini||dias(old)!==d)c.push(`fechas ${fd(old.inicio)}–${fd(endOf(old))} → ${fd(ini)}–${fd(fin)}`);if((old.centros||[]).slice().sort().join()!==centros.slice().sort().join())c.push('centros actualizados');if(JSON.stringify(old.horas||{})!==JSON.stringify(data.horas))c.push('horas ajustadas');if((old.comentario||'')!==data.comentario)c.push('indicaciones actualizadas');const m=$('#em').value.trim();txt=(c.length?'Cambio: '+c.join('; '):'Turno revisado sin cambios')+(m?'. Motivo: '+m:'')}
+  else{const c=[];if(old.pareja.slice().sort().join()!==[a,b].sort().join())c.push(`pareja ${old.pareja.map(wn).join(' y ')} → ${wn(a)} y ${wn(b)}`);if(tipoOf(old)!==tipo)c.push(`faena ${cat(tipoOf(old)).corto} → ${cat(tipo).corto}`);if(old.inicio!==ini||dias(old)!==d)c.push(`fechas ${fd(old.inicio)}–${fd(endOf(old))} → ${fd(ini)}–${fd(fin)}`);if((old.centros||[]).slice().sort().join()!==centros.slice().sort().join())c.push('centros actualizados');if(JSON.stringify(old.diasW||{})!==JSON.stringify(data.diasW))c.push('días trabajados ajustados');if((old.comentario||'')!==data.comentario)c.push('indicaciones actualizadas');const m=$('#em').value.trim();txt=(c.length?'Cambio: '+c.join('; '):'Turno revisado sin cambios')+(m?'. Motivo: '+m:'')}
   data.historial=[...(old?.historial||[]),{t:Date.now(),txt}];
   const nid=id||uidGen('t');
   try{await db.doc('turnos/'+nid).set(data);const p=pd(ini);month=new Date(p.getFullYear(),p.getMonth(),1);turnos=turnos.filter(t=>t.id!==nid).concat({id:nid,...data});renderAll();verTurno(nid)}
@@ -330,12 +333,12 @@ function renderCfg(){
   ${boss?'':'<p class="msg">Solo el jefe puede cambiar esta configuración.</p>'}
   ${cfgMissing&&boss?'<p class="msg">Primer uso: escribe los nombres de los trabajadores, crea las áreas con sus centros y pulsa Guardar.</p>':''}
   <label>Enlace del formulario de observaciones (Google Forms u otro)<input type="url" data-k="formUrl" placeholder="https://forms.gle/..." value="${esc(D.formUrl||'')}"></label>
-  <div class="row" style="max-width:420px;margin-top:12px"><label>Horas por día de turno<input type="number" min="0" step="0.5" data-k="horasDia" value="${esc(D.horasDia)}"></label><label>Días por turno<input type="number" min="1" max="31" data-k="dias" value="${esc(D.dias)}"></label></div>
-  <h2 style="margin:22px 0 4px">Tipos de faena</h2><p class="small">Los dos tipos usan a los mismos trabajadores y suman horas al mismo total.</p>
+  <div class="row" style="max-width:420px;margin-top:12px"><label>Días por turno<input type="number" min="1" max="31" data-k="dias" value="${esc(D.dias)}"></label></div>
+  <h2 style="margin:22px 0 4px">Tipos de faena</h2><p class="small">Los dos tipos usan a los mismos trabajadores y suman días al mismo total.</p>
   <div style="display:grid;gap:8px">${(D.categorias=D.categorias||JSON.parse(JSON.stringify(DEF.categorias))).map((c,i)=>`<div class="row"><label>Nombre<input data-k="categorias.${i}.nombre" value="${esc(c.nombre)}"></label><label>Nombre corto (calendario)<input data-k="categorias.${i}.corto" value="${esc(c.corto)}"></label>${c.id==='muestreo'?'<span></span>':`<label>Lugar<input data-k="categorias.${i}.lugar" value="${esc(c.lugar)}"></label>`}</div>`).join('')}</div>
-  <h2 style="margin:22px 0 4px">Trabajadores</h2><p class="small">Horas iniciales sirve para partir con el saldo que cada uno ya trae. Un trabajador inactivo (vacaciones, licencia) no entra en la sugerencia.</p>
-  <div style="display:grid;gap:8px"><div class="crow small"><span>Nombre</span><span>Horas iniciales</span><span>Activo</span><span></span></div>
-  ${D.trabajadores.map((w,i)=>`<div class="crow"><input data-k="trabajadores.${i}.nombre" value="${esc(w.nombre)}" aria-label="Nombre"><input type="number" step="0.5" data-k="trabajadores.${i}.base" value="${esc(w.base||0)}" aria-label="Horas iniciales"><input type="checkbox" data-k="trabajadores.${i}.activo" ${w.activo!==false?'checked':''} aria-label="Activo"><button type="button" class="link danger" data-act="delw" data-i="${i}">Quitar</button></div>`).join('')}
+  <h2 style="margin:22px 0 4px">Trabajadores</h2><p class="small">Días iniciales sirve para partir con los días que cada uno ya trae. Un trabajador inactivo (vacaciones, licencia) no entra en la sugerencia.</p>
+  <div style="display:grid;gap:8px"><div class="crow small"><span>Nombre</span><span>Días iniciales</span><span>Activo</span><span></span></div>
+  ${D.trabajadores.map((w,i)=>`<div class="crow"><input data-k="trabajadores.${i}.nombre" value="${esc(w.nombre)}" aria-label="Nombre"><input type="number" step="0.5" data-k="trabajadores.${i}.base" value="${esc(w.base||0)}" aria-label="Días iniciales"><input type="checkbox" data-k="trabajadores.${i}.activo" ${w.activo!==false?'checked':''} aria-label="Activo"><button type="button" class="link danger" data-act="delw" data-i="${i}">Quitar</button></div>`).join('')}
   <div><button type="button" data-act="addw">Agregar trabajador</button></div></div>
   <h2 style="margin:22px 0 4px">Áreas y centros</h2><p class="small">Marca como activos solo los centros que se están muestreando. Al asignar un turno se proponen todos los activos.</p>
   <div style="display:grid;gap:12px">${(D.areas||[]).map((a,i)=>`<div class="abox"><div class="crow c"><input data-k="areas.${i}.nombre" value="${esc(a.nombre)}" aria-label="Nombre del área" style="font-weight:600"><span></span><button type="button" class="link danger" data-act="dela" data-i="${i}">Quitar área</button></div>
@@ -394,6 +397,7 @@ async function importar(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,tr[data-t]');if(!b)return;
   if(b.dataset.tab){tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));['cal','reg','cfg'].forEach(v=>$('#v-'+v).hidden=v!==tab);if(tab==='cfg'&&!draft)renderCfg();return}
+  if(b.dataset.edit){if(boss)editor(b.dataset.edit);return}
   if(b.dataset.t&&!b.closest('dialog')){verTurno(b.dataset.t);return}
   if(b.id==='prev'){month=new Date(month.getFullYear(),month.getMonth()-1,1);renderCal();return}
   if(b.id==='next'){month=new Date(month.getFullYear(),month.getMonth()+1,1);renderCal();return}
@@ -404,7 +408,7 @@ document.addEventListener('click',e=>{
   if(b.id==='cerrar'){$('#dlg').close();return}
   if(b.id==='login'){if(!auth)return;if(auth.currentUser){auth.signOut();return}loginDlg();return}
   if(b.id==='editar'){editor(openId);return}
-  if(b.id==='borrar'){$('#conf').innerHTML='<div class="note open">¿Eliminar este turno y dejarlo fuera del conteo de horas? Las notas quedan guardadas. <div class="acts" style="margin-top:8px"><button class="danger" id="borrar2">Sí, eliminar</button><button id="noborrar">No</button></div></div>';return}
+  if(b.id==='borrar'){$('#conf').innerHTML='<div class="note open">¿Eliminar este turno y dejarlo fuera del conteo de días? Las notas quedan guardadas. <div class="acts" style="margin-top:8px"><button class="danger" id="borrar2">Sí, eliminar</button><button id="noborrar">No</button></div></div>';return}
   if(b.id==='noborrar'){$('#conf').innerHTML='';return}
   if(b.id==='borrar2'){const id=openId;db.doc('turnos/'+id).delete().then(()=>{turnos=turnos.filter(t=>t.id!==id);$('#dlg').close();renderAll()}).catch(er=>status('No se pudo eliminar: '+(er?.message||er),true));return}
   if(b.dataset.res){marcar(b.dataset.res,true);return}
