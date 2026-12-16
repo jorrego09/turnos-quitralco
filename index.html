@@ -133,8 +133,8 @@ body:not(.boss) .jefe{display:none!important}body.boss .trab{display:none!import
         <div class="card sug jefe" id="sug"></div>
         <div class="card" id="ahora"></div>
         <div class="card jefe"><h3>Días trabajados</h3><div class="bars" id="bars"></div><p class="small" id="dif"></p></div>
-        <div class="card trab"><h3>¿Tienes un inconveniente?</h3><p class="small" style="margin:6px 0 0">Toca tu turno en el calendario y deja tu observación en el formulario del final. El jefe la revisa y, si hace falta, cambia el turno.</p></div>
-        <div class="card jefe"><h3>Notas abiertas</h3><div id="nacts"></div><ul class="nl" id="notas"></ul></div>
+        <div class="card trab"><h3>¿Tienes un inconveniente?</h3><p class="small" style="margin:6px 0 0">Toca tu turno en el calendario y escribe tu observación al final. El jefe la revisa y, si hace falta, cambia el turno.</p></div>
+        <div class="card jefe"><h3>Notas abiertas</h3><ul class="nl" id="notas"></ul></div>
       </aside>
     </div>
   </section>
@@ -161,6 +161,7 @@ const FIREBASE_CONFIG = {
   appId: "1:351900306561:web:a0c6251fca3d35c7425180"
 };
 // ===============================================================
+const MODO='trabajador'; // 'trabajador' en index.html, 'jefe' en jefe.html
 let db=null,auth=null,boss=false,canWrite=true,uid=null;
 let cfg=null,turnos=[],notas=[],got={c:false,t:false,n:false},cfgMissing=false;
 let month=(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)})();
@@ -234,8 +235,6 @@ function renderSide(){
   const act=ws.filter(w=>w.activo!==false).map(w=>h[w.id]);
   $('#dif').textContent=act.length>1?`Diferencia entre quien tiene más y menos días: ${dd(Math.max(...act)-Math.min(...act))}.`:'';
   const ab=notas.filter(n=>!n.resuelta).sort((a,b)=>b.creado-a.creado);
-  const fu=C().formUrl&&/^https:\/\//.test(C().formUrl)?C().formUrl:'';
-  $('#nacts').innerHTML=(fu?`<p class="small" style="margin:6px 0">Los trabajadores dejan sus observaciones en el <a href="${esc(fu)}" target="_blank" rel="noopener">formulario de observaciones</a>.</p>`:'')+(boss?`<button id="importar">Importar respuestas del formulario</button>`:'');
   $('#notas').innerHTML=ab.length?ab.map(n=>{const t=turnos.find(x=>deT(n,x));return `<li>${t?`<button class="link" data-t="${esc(t.id)}">${esc(nnm(n))} · turno ${esc(fd(t.inicio))}</button>`:`<strong>${esc(nnm(n))}</strong> · ${n.fecha?'sin turno el '+esc(fd(n.fecha)):'sin fecha'}${boss?` <button class="link" data-res1="${esc(n.id)}">Marcar resuelta</button>`:''}`}<div>${esc(String(n.texto).slice(0,120))}</div></li>`}).join(''):'<li class="ok">Sin notas pendientes.</li>';
 }
 
@@ -264,7 +263,7 @@ function verTurno(id,keep){
     ${boss?`<div class="acts"><button class="pri" id="editar">Editar o cambiar turno</button><button class="danger" id="borrar">Eliminar turno</button></div><div id="conf"></div>`:''}
     <div><h3>Notas y observaciones</h3><div style="display:grid;gap:8px;margin-top:8px">${ns.length?ns.map(n=>`<div class="note${n.resuelta?'':' open'}"><div><strong>${esc(nnm(n))}</strong> <span class="small">${esc(ft(n.creado))}</span> <span class="tag${n.resuelta?'':' r'}">${n.resuelta?'Resuelta':'Abierta'}</span></div><p>${esc(n.texto)}</p>${n.respuesta?`<div class="rep"><strong>Respuesta del jefe:</strong> ${esc(n.respuesta)}</div>`:''}
       ${boss?(n.resuelta?`<button class="link" data-reab="${esc(n.id)}">Reabrir</button>`:`<div class="acts" style="margin-top:8px"><input id="r-${esc(n.id)}" placeholder="Respuesta (opcional)" style="flex:1 1 200px;width:auto"><button data-res="${esc(n.id)}">Marcar resuelta</button></div>`):''}</div>`).join(''):'<p class="small">Nadie ha dejado notas en este turno.</p>'}</div></div>
-    ${canWrite&&db?`<form id="nform" class="abox"><strong>Formulario de observaciones</strong><span class="small">Si tienes un inconveniente con este turno, avísale aquí al jefe.</span>
+    ${canWrite&&db?`<form id="nform" class="abox"><strong>Dejar una observación</strong><span class="small">Si tienes un inconveniente con este turno, avísale aquí al jefe.</span>
       <label>Quién escribe<select id="nw" required><option value="">Elige tu nombre</option>${C().trabajadores.map(w=>`<option value="${esc(w.id)}"${draftW===w.id?' selected':''}>${esc(w.nombre)}</option>`).join('')}${boss?'<option value="jefe">Jefe</option>':''}</select></label>
       <label>Nota u observación<textarea id="ntxt" required maxlength="1000" placeholder="Ej.: tengo control médico el martes, ¿puedo cambiar con alguien?">${esc(draftTxt)}</textarea></label>
       <div><button class="pri">Enviar nota</button> <span id="nerr" class="warn"></span></div></form>`:''}
@@ -332,7 +331,6 @@ function renderCfg(){
   $('#cfg').innerHTML=`<div class="cfg"><fieldset ${boss?'':'disabled'}>
   ${boss?'':'<p class="msg">Solo el jefe puede cambiar esta configuración.</p>'}
   ${cfgMissing&&boss?'<p class="msg">Primer uso: escribe los nombres de los trabajadores, crea las áreas con sus centros y pulsa Guardar.</p>':''}
-  <label>Enlace del formulario de observaciones (Google Forms u otro)<input type="url" data-k="formUrl" placeholder="https://forms.gle/..." value="${esc(D.formUrl||'')}"></label>
   <div class="row" style="max-width:420px;margin-top:12px"><label>Días por turno<input type="number" min="1" max="31" data-k="dias" value="${esc(D.dias)}"></label></div>
   <h2 style="margin:22px 0 4px">Tipos de faena</h2><p class="small">Los dos tipos usan a los mismos trabajadores y suman días al mismo total.</p>
   <div style="display:grid;gap:8px">${(D.categorias=D.categorias||JSON.parse(JSON.stringify(DEF.categorias))).map((c,i)=>`<div class="row"><label>Nombre<input data-k="categorias.${i}.nombre" value="${esc(c.nombre)}"></label><label>Nombre corto (calendario)<input data-k="categorias.${i}.corto" value="${esc(c.corto)}"></label>${c.id==='muestreo'?'<span></span>':`<label>Lugar<input data-k="categorias.${i}.lugar" value="${esc(c.lugar)}"></label>`}</div>`).join('')}</div>
@@ -368,31 +366,6 @@ async function enviarNota(){
 async function marcar(id,res){const n=notas.find(x=>x.id===id);if(!n)return;const up={resuelta:res,editado:Date.now()};if(res){const r=$('#r-'+CSS.escape(id))?.value.trim();if(r)up.respuesta=r}
   try{await db.doc('notas/'+id).update(up);Object.assign(n,up);renderAll();verTurno(openId)}catch(e){status('No se pudo actualizar la nota: '+(e?.message||e),true)}}
 
-function importDlg(){const dlg=$('#dlg');openId=null;dlg.dataset.mode='imp';
-  dlg.innerHTML=`<form id="iform"><div class="dh2"><h2>Importar observaciones</h2><button type="button" id="cerrar" aria-label="Cerrar">✕</button></div><div class="db">
-  <p class="small" style="margin:0">Abre la hoja de respuestas del formulario, selecciona las filas (puedes incluir la fila de títulos y las que ya importaste: no se duplican), cópialas y pégalas aquí. Columnas esperadas: Marca temporal, Nombre, Fecha del turno, Observación.</p>
-  <label>Respuestas copiadas<textarea id="itx" style="min-height:180px" placeholder="15/12/2026 10:21:03   Trabajador 1   22/12/2026   Tengo control médico el martes"></textarea></label>
-  <p id="ires" class="small"></p><div class="acts"><button class="pri">Importar</button></div></div></form>`;
-  if(!dlg.open)dlg.showModal()}
-function pfecha(v){v=String(v||'').trim();let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return ds(new Date(+m[1],m[2]-1,+m[3]));m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;return ds(new Date(y,m[2]-1,+m[1]))}return ''}
-function hsh(s){let h=5381;for(const c of s)h=(h*33^c.charCodeAt(0))>>>0;return h.toString(36)}
-async function importar(){
-  const out=$('#ires'),rows=$('#itx').value.split(/\r?\n/).map(r=>r.split('\t')).filter(r=>r.join('').trim());
-  if(!rows.length){out.textContent='No hay filas pegadas.';return}
-  let ci={ts:0,nom:1,fe:2,obs:3};const h=rows[0].map(x=>x.toLowerCase());
-  if(h.some(x=>/marca|nombre|observ/.test(x))){rows.shift();const f=re=>h.findIndex(x=>re.test(x));ci={ts:Math.max(0,f(/marca|fecha y hora|timestamp/)),nom:f(/nombre|qui[eé]n/),fe:f(/fecha del turno|turno|d[ií]a/),obs:f(/observ|nota|comentario|inconven/)};if(ci.nom<0)ci.nom=1;if(ci.fe<0)ci.fe=2;if(ci.obs<0)ci.obs=h.length-1}
-  let nuevas=0,ya=0,sin=0;const ops=[];
-  for(const r of rows){const tx=(r[ci.obs]||'').trim(),nom=(r[ci.nom]||'').trim();if(!tx)continue;
-    const id='f'+hsh(r[ci.ts]+'|'+nom+'|'+tx);if(notas.some(n=>n.id===id)||ops.some(o=>o[0]===id)){ya++;continue}
-    const fe=pfecha(r[ci.fe])||pfecha(r[ci.ts]);const lo=nom.toLowerCase();const w=C().trabajadores.find(x=>x.nombre.toLowerCase()===lo)||C().trabajadores.find(x=>lo&&x.nombre.toLowerCase().split(' ')[0]===lo.split(' ')[0]);
-    const t=fe&&turnos.find(x=>fe>=x.inicio&&fe<=endOf(x));if(!t)sin++;
-    ops.push([id,{turno:t?t.id:'',fecha:fe,trabajador:w?w.id:'',nombre:nom||'Sin nombre',texto:tx,creado:Date.now(),enviado:r[ci.ts]||'',origen:'formulario',resuelta:false}])}
-  out.textContent='Importando…';
-  try{for(const[id,data]of ops){await db.doc('notas/'+id).set(data);notas.push({id,...data});nuevas++}
-    out.textContent=`${nuevas} observaciones nuevas importadas${ya?`, ${ya} ya estaban`:''}${sin?`. ${sin} no calzan con un turno asignado: aparecerán en el turno cuando lo asignes para esa fecha`:''}.`;renderAll()}
-  catch(e){out.textContent=`Se importaron ${nuevas}. Error: `+(e?.message||e)}
-}
-
 function borrarTodoDlg(){const dlg=$('#dlg');openId=null;dlg.dataset.mode='del';
   dlg.innerHTML=`<div class="dh2"><h2>Borrar todos los turnos</h2><button id="cerrar" aria-label="Cerrar">✕</button></div><div class="db">
   <p style="margin:0">Se eliminarán los <strong>${turnos.length} turnos</strong> y los días de todos los trabajadores vuelven a sus días iniciales. Esto no se puede deshacer. Los trabajadores, áreas y centros no se tocan.</p>
@@ -418,7 +391,6 @@ document.addEventListener('click',e=>{
   if(b.id==='next'){month=new Date(month.getFullYear(),month.getMonth()+1,1);renderCal();return}
   if(b.id==='hoy'){const d=new Date();month=new Date(d.getFullYear(),d.getMonth(),1);renderCal();return}
   if(b.dataset.asig){editor(null,b.dataset.asig);return}
-  if(b.id==='importar'){importDlg();return}
   if(b.dataset.res1){marcar(b.dataset.res1,true);return}
   if(b.id==='cerrar'){$('#dlg').close();return}
   if(b.id==='login'){if(!auth)return;if(auth.currentUser){auth.signOut();return}loginDlg();return}
@@ -446,7 +418,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{const k=e.target.dataset?.k;if(k&&draft)setK(k,e.target.type==='checkbox'?e.target.checked:e.target.value)});
 document.addEventListener('change',e=>{const k=e.target.dataset?.k;if(k&&draft&&e.target.type==='checkbox')setK(k,e.target.checked)});
-document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='eform')guardarTurno();if(e.target.id==='nform')enviarNota();if(e.target.id==='iform')importar();if(e.target.id==='lform')ingresar()});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='eform')guardarTurno();if(e.target.id==='nform')enviarNota();if(e.target.id==='lform')ingresar()});
 $('#dlg').addEventListener('close',()=>{openId=null});
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,dialog'))return;if(e.key==='ArrowLeft')$('#prev').click();if(e.key==='ArrowRight')$('#next').click()});
 
@@ -465,11 +437,13 @@ function renderAuth(){$('#login').textContent=auth?.currentUser?'Salir':'Ingresa
   if(!window.firebase||!FIREBASE_CONFIG.apiKey){status('Falta configurar Firebase: pega tu firebaseConfig al inicio del script de index.html (ver LEEME.md).',true);$('#login').hidden=true;renderAll();return}
   const timer=setTimeout(()=>status('Los datos están tardando en cargar. Revisa tu conexión; la página sigue intentando.',true),10000);
   firebase.initializeApp(FIREBASE_CONFIG);
-  db=firebase.firestore();auth=firebase.auth();
+  db=firebase.firestore();
+  if(MODO==='jefe'){auth=firebase.auth();
   auth.onAuthStateChanged(async u=>{boss=false;uid=null;
     if(u){try{boss=(await db.doc('admins/'+u.uid).get()).exists}catch{}
       if(!boss)status('Esta cuenta no está autorizada como jefe. Revisa el paso de "admins" en LEEME.md.',true)}
-    renderAuth();draft=null;renderAll();if(tab==='cfg')renderCfg()});
+    renderAuth();draft=null;renderAll();if(tab==='cfg')renderCfg();if(!u&&!$('#dlg').open)loginDlg()});
+  }else $('#login').hidden=true;
   const done=()=>{if(got.c&&got.t&&got.n){clearTimeout(timer);status(cfgMissing?(boss?'Primer uso: configura los trabajadores y centros en “Trabajadores y centros”.':'El jefe aún no ha configurado los trabajadores y centros.'):'')}};
   const fail=e=>{clearTimeout(timer);status('No se pudieron cargar los datos: '+(e?.message||e),true)};
   db.doc('config/main').onSnapshot(s=>{if(s.exists){cfg=s.data();cfgMissing=false}else if(!s.metadata?.fromCache){cfgMissing=true}got.c=true;renderAll();done()},fail);
