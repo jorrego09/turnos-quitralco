@@ -139,7 +139,7 @@ body:not(.boss) .jefe{display:none!important}body.boss .trab{display:none!import
     </div>
   </section>
   <section id="v-reg" hidden>
-    <div class="calhead"><h2>Registro de turnos</h2><button id="copiar">Copiar como planilla</button></div>
+    <div class="calhead"><h2>Registro de turnos</h2><button id="copiar">Copiar como planilla</button><button class="danger" id="borrarTodo">Borrar todos los turnos</button></div>
     <div id="reg"></div>
   </section>
   <section id="v-cfg" hidden><div id="cfg"></div></section>
@@ -243,7 +243,7 @@ function renderReg(){
   const ts=sorted().reverse();
   if(!ts.length){$('#reg').innerHTML='<p class="small">Aún no hay turnos asignados.</p>';return}
   $('#reg').innerHTML=`<table class="stack"><thead><tr><th>Fechas</th><th>Faena</th><th>Pareja</th><th>Lugar</th><th>Días</th><th>Notas</th><th>Estado</th><th></th></tr></thead><tbody>${ts.map(t=>{const ns=notas.filter(n=>deT(n,t)),ab=ns.filter(n=>!n.resuelta).length;const dif=t.sugerido&&(t.sugerido.slice().sort().join()!==(t.pareja||[]).slice().sort().join());
-    return `<tr data-t="${esc(t.id)}"><td>${esc(fd(t.inicio))} – ${esc(fd(endOf(t)))}</td><td>${esc(cat(tipoOf(t)).corto)}</td><td>${(t.pareja||[]).map(w=>esc(wn(w))).join(' y ')}${dif?'<br><span class="small">Cambiado por el jefe</span>':''}</td><td>${tipoOf(t)==='muestreo'?((t.centros||[]).map(c=>esc(cn(c))).join(', ')||'—'):esc(cat(tipoOf(t)).lugar||'—')}</td><td>${(t.pareja||[]).map(w=>hrsT(t,w)).join(' / ')} días</td><td>${ns.length?ns.length+(ab?` <span class="tag r">${ab} abierta${ab>1?'s':''}</span>`:''):'—'}</td><td>${estado(t)}</td><td><button data-edit="${esc(t.id)}">Editar</button></td></tr>`}).join('')}</tbody></table>`;
+    return `<tr data-t="${esc(t.id)}"><td>${esc(fd(t.inicio))} – ${esc(fd(endOf(t)))}</td><td>${esc(cat(tipoOf(t)).corto)}</td><td>${(t.pareja||[]).map(w=>esc(wn(w))).join(' y ')}${dif?'<br><span class="small">Cambiado por el jefe</span>':''}</td><td>${tipoOf(t)==='muestreo'?((t.centros||[]).map(c=>esc(cn(c))).join(', ')||'—'):esc(cat(tipoOf(t)).lugar||'—')}</td><td>${(t.pareja||[]).map(w=>hrsT(t,w)).join(' / ')} días</td><td>${ns.length?ns.length+(ab?` <span class="tag r">${ab} abierta${ab>1?'s':''}</span>`:''):'—'}</td><td>${estado(t)}</td><td><div class="acts"><button data-edit="${esc(t.id)}">Editar</button><button class="danger" data-del="${esc(t.id)}">Eliminar</button></div></td></tr>`}).join('')}</tbody></table>`;
 }
 
 function csv(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';return [['Inicio','Fin','Faena','Trabajador A','Trabajador B','Días A','Días B','Centros','Notas','Comentario jefe'].map(q).join('\t'),...sorted().map(t=>{const p=t.pareja||[];return [t.inicio,endOf(t),cat(tipoOf(t)).nombre,wn(p[0]),wn(p[1]),hrsT(t,p[0]),hrsT(t,p[1]),(tipoOf(t)==='muestreo'?(t.centros||[]).map(cn).join(', '):cat(tipoOf(t)).lugar),notas.filter(n=>deT(n,t)).map(n=>nnm(n)+': '+n.texto).join(' | '),t.comentario||''].map(q).join('\t')})].join('\n')}
@@ -393,6 +393,21 @@ async function importar(){
   catch(e){out.textContent=`Se importaron ${nuevas}. Error: `+(e?.message||e)}
 }
 
+function borrarTodoDlg(){const dlg=$('#dlg');openId=null;dlg.dataset.mode='del';
+  dlg.innerHTML=`<div class="dh2"><h2>Borrar todos los turnos</h2><button id="cerrar" aria-label="Cerrar">✕</button></div><div class="db">
+  <p style="margin:0">Se eliminarán los <strong>${turnos.length} turnos</strong> y los días de todos los trabajadores vuelven a sus días iniciales. Esto no se puede deshacer. Los trabajadores, áreas y centros no se tocan.</p>
+  <label class="ck"><input type="checkbox" id="bnotas" checked>Borrar también las ${notas.length} notas y observaciones</label>
+  <label>Escribe BORRAR para confirmar<input id="bconf" autocomplete="off"></label>
+  <p id="berr" class="warn"></p><div class="acts"><button class="danger" id="borrarTodo2">Borrar todo</button><button id="cerrar">Cancelar</button></div></div>`;
+  if(!dlg.open)dlg.showModal()}
+async function borrarTodo(){
+  if($('#bconf').value.trim().toUpperCase()!=='BORRAR'){$('#berr').textContent='Escribe BORRAR para confirmar.';return}
+  const docs=[...turnos.map(t=>'turnos/'+t.id),...($('#bnotas').checked?notas.map(n=>'notas/'+n.id):[])];let k=0;
+  try{for(const d of docs){await db.doc(d).delete();k++;$('#berr').textContent=`Borrando… ${k} de ${docs.length}`}
+    turnos=[];if($('#bnotas').checked)notas=[];$('#dlg').close();renderAll()}
+  catch(e){$('#berr').textContent=`Se borraron ${k}. Error: `+(e?.message||e)}
+}
+
 // eventos
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,tr[data-t]');if(!b)return;
@@ -408,7 +423,10 @@ document.addEventListener('click',e=>{
   if(b.id==='cerrar'){$('#dlg').close();return}
   if(b.id==='login'){if(!auth)return;if(auth.currentUser){auth.signOut();return}loginDlg();return}
   if(b.id==='editar'){editor(openId);return}
-  if(b.id==='borrar'){$('#conf').innerHTML='<div class="note open">¿Eliminar este turno y dejarlo fuera del conteo de días? Las notas quedan guardadas. <div class="acts" style="margin-top:8px"><button class="danger" id="borrar2">Sí, eliminar</button><button id="noborrar">No</button></div></div>';return}
+  if(b.dataset.del){if(boss){verTurno(b.dataset.del);$('#borrar').click()}return}
+  if(b.id==='borrarTodo'){if(boss)borrarTodoDlg();return}
+  if(b.id==='borrarTodo2'){borrarTodo();return}
+  if(b.id==='borrar'){$('#conf').innerHTML='<div class="note open">¿Eliminar este turno? Sus días se descuentan a ambos trabajadores. Las notas quedan guardadas. <div class="acts" style="margin-top:8px"><button class="danger" id="borrar2">Sí, eliminar</button><button id="noborrar">No</button></div></div>';return}
   if(b.id==='noborrar'){$('#conf').innerHTML='';return}
   if(b.id==='borrar2'){const id=openId;db.doc('turnos/'+id).delete().then(()=>{turnos=turnos.filter(t=>t.id!==id);$('#dlg').close();renderAll()}).catch(er=>status('No se pudo eliminar: '+(er?.message||er),true));return}
   if(b.dataset.res){marcar(b.dataset.res,true);return}
