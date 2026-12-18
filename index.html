@@ -99,6 +99,10 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 header .hb{background:#fff;color:#1d2bd8;border:0;font-weight:600;align-self:center}
 body:not(.boss) .jefe{display:none!important}body.boss .trab{display:none!important}
+#avisos .av{background:light-dark(#fff4e5,#2a1d0b);border-left:5px solid var(--red);border-radius:8px;padding:14px 18px;margin-bottom:18px}
+#avisos .av h3{margin:0 0 6px}#avisos ul{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}
+#avisos li{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}#avisos li p{margin:0;flex:1 1 240px;white-space:pre-wrap}
+#avisos .yo{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;font-size:14px;color:var(--mut)}#avisos .yo select{width:auto}
 </style>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
@@ -117,6 +121,7 @@ body:not(.boss) .jefe{display:none!important}body.boss .trab{display:none!import
 </div></header>
 <main class="wrap">
   <div id="status" class="msg">Cargando datos…</div>
+  <div id="avisos" class="trab"></div>
   <section id="v-cal">
     <div class="grid">
       <div>
@@ -162,6 +167,7 @@ const FIREBASE_CONFIG = {
 };
 // ===============================================================
 const MODO='trabajador'; // 'trabajador' en index.html, 'jefe' en jefe.html
+const BASE_T=document.title;
 let db=null,auth=null,boss=false,canWrite=true,uid=null;
 let cfg=null,turnos=[],notas=[],got={c:false,t:false,n:false},cfgMissing=false;
 let month=(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)})();
@@ -193,6 +199,23 @@ const cats=()=>C().categorias||DEF.categorias;
 const tipoOf=t=>t.tipo||'muestreo';
 const cat=id=>cats().find(c=>c.id===id)||{id,nombre:id,corto:id,lugar:''};
 const ocupado=(w,ini,fin,excl)=>!!ini&&turnos.some(t=>t.id!==excl&&(t.pareja||[]).includes(w)&&t.inicio<=fin&&endOf(t)>=ini);
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let vistos=LS.get('tq_vistos',{}),yo=LS.get('tq_yo',''),avisados=null;
+function avisos(){const a=[],mio=t=>!yo||(t&&(t.pareja||[]).includes(yo));
+  for(const t of turnos){const ts=t.comentarioT||(t.comentario?t.editado||t.creado:0);if(t.comentario&&ts&&mio(t)&&(vistos['t:'+t.id]||0)<ts)a.push({k:'t:'+t.id,ts,t,txt:t.comentario,tipo:'Indicación del jefe'})}
+  for(const n of notas){if(!n.respuesta||!n.editado)continue;const t=turnos.find(x=>deT(n,x));if((!yo||n.trabajador===yo||mio(t))&&(vistos['n:'+n.id]||0)<n.editado)a.push({k:'n:'+n.id,ts:n.editado,t,txt:n.respuesta,tipo:'Respuesta a la nota de '+nnm(n)})}
+  return a.sort((x,y)=>y.ts-x.ts)}
+function marcarVisto(keys){const now=Date.now();for(const k of keys)vistos[k]=now;LS.set('tq_vistos',vistos)}
+function renderAvisos(){
+  if(boss){$('#avisos').innerHTML='';document.title=BASE_T;return}
+  const a=avisos();document.title=(a.length?'('+a.length+') ':'')+BASE_T;
+  const canN='Notification' in window&&Notification.permission==='default';
+  $('#avisos').innerHTML=`<div class="yo"><label for="yo" style="color:inherit">Avisos para:</label><select id="yo"><option value="">Todos los turnos</option>${C().trabajadores.map(w=>`<option value="${esc(w.id)}"${yo===w.id?' selected':''}>${esc(w.nombre)}</option>`).join('')}</select>${canN?'<button class="link" id="permN">Activar avisos en este dispositivo</button>':''}</div>`+
+  (a.length?`<div class="av" role="status"><h3>${a.length===1?'Tienes 1 aviso nuevo del jefe':'Tienes '+a.length+' avisos nuevos del jefe'}</h3><ul>${a.map(x=>`<li><strong>${esc(x.tipo)}${x.t?' · turno '+esc(fd(x.t.inicio)):''}</strong><p>${esc(x.txt)}</p>${x.t?`<button class="link" data-t="${esc(x.t.id)}">Ver turno</button>`:''}</li>`).join('')}</ul><button id="leidos">Marcar todo como leído</button></div>`:'');
+  if(avisados===null){if(got.t&&got.n)avisados=new Set(a.map(x=>x.k+x.ts))}
+  else for(const x of a){if(avisados.has(x.k+x.ts))continue;avisados.add(x.k+x.ts);
+    try{if('Notification' in window&&Notification.permission==='granted'&&document.hidden)new Notification('Turnos Quitralco: '+x.tipo,{body:x.txt.slice(0,140)})}catch{}}
+}
 const estado=t=>{const s=today();return endOf(t)<s?'Terminado':t.inicio>s?'Programado':'En curso'};
 
 function horasTipo(){const h={};for(const w of C().trabajadores)h[w.id]={};for(const t of turnos)for(const w of t.pareja||[])if(h[w])h[w][tipoOf(t)]=(h[w][tipoOf(t)]||0)+hrsT(t,w);return h}
@@ -203,7 +226,7 @@ function proxInicio(tipo){let m='';for(const t of turnos){if(tipo&&tipoOf(t)!==t
 
 function status(t,err){const s=$('#status');s.hidden=!t;s.className='msg'+(err?' err':'');s.textContent=t||''}
 
-function renderAll(){renderRole();renderCal();renderSide();renderReg();if(tab==='cfg'&&!draft)renderCfg();if(openId&&$('#dlg').open&&$('#dlg').dataset.mode==='ver')verTurno(openId,true)}
+function renderAll(){renderRole();renderAvisos();renderCal();renderSide();renderReg();if(tab==='cfg'&&!draft)renderCfg();if(openId&&$('#dlg').open&&$('#dlg').dataset.mode==='ver')verTurno(openId,true)}
 function renderRole(){document.body.classList.toggle('boss',boss);if(!boss&&tab!=='cal'){tab='cal';document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab==='cal'));['cal','reg','cfg'].forEach(v=>$('#v-'+v).hidden=v!=='cal')}$('#role').textContent=boss?'Vista jefe':'Vista trabajador';const n=boss?notas.filter(x=>!x.resuelta).length:0;$('[data-tab=cal]').innerHTML='Calendario'+(n?`<b>${n}</b>`:'')}
 
 function renderCal(){
@@ -229,7 +252,7 @@ function renderSide(){
     ${sug.length===2?`<div class="pair">${sug.map(chip).join('')}</div><p class="small" style="margin:0 0 8px">Llevan menos días y están libres esas fechas (${sug.map(w=>esc(wn(w))+': '+dd(h[w])).join(', ')}).</p>`:'<p class="small">No hay dos trabajadores activos libres en esas fechas.</p>'}
     ${boss?`<button class="pri" data-asig="${esc(c.id)}">Asignar ${esc(c.corto.toLowerCase())}</button>`:''}</div>`}).join('')+(boss?'':'<p class="small">El jefe confirma o cambia estas sugerencias.</p>');
   const s=today(),cur=turnos.filter(t=>t.inicio<=s&&endOf(t)>=s);
-  $('#ahora').innerHTML=`<h3>Turno en curso</h3>${cur.length?cur.map(t=>`<strong>${esc(cat(tipoOf(t)).nombre)}</strong><div class="pair">${(t.pareja||[]).map(chip).join('')}</div><p class="small">Hasta el ${esc(fd(endOf(t)))} · ${tipoOf(t)==='muestreo'?(t.centros||[]).length+' centros':esc(cat(tipoOf(t)).lugar)}</p><button class="link" data-t="${esc(t.id)}">Ver detalle</button>${boss?` <button class="link" data-edit="${esc(t.id)}">Editar</button>`:''}`).join(''):'<p class="small">No hay un turno asignado para hoy.</p>'}`;
+  $('#ahora').innerHTML=`<h3>Turno en curso</h3>${cur.length?cur.map(t=>`<div style="margin-top:10px"><strong>${esc(cat(tipoOf(t)).nombre)}</strong><div class="pair">${(t.pareja||[]).map(chip).join('')}</div><p class="small">Hasta el ${esc(fd(endOf(t)))} · ${tipoOf(t)==='muestreo'?(t.centros||[]).length+' centros':esc(cat(tipoOf(t)).lugar)}</p><button class="link" data-t="${esc(t.id)}">Ver detalle</button>${boss?` <button class="link" data-edit="${esc(t.id)}">Editar</button>`:''}</div>`).join(''):'<p class="small">No hay un turno asignado para hoy.</p>'}`;
   const ht=horasTipo(),ws=C().trabajadores,max=Math.max(1,...ws.map(w=>h[w.id]));
   $('#bars').innerHTML=[...ws].sort((a,b)=>h[a.id]-h[b.id]).map(w=>`<div class="bar"><span>${esc(w.nombre)}${w.activo===false?' <span class="small">(inactivo)</span>':''}</span><div class="tr"><div style="width:${h[w.id]/max*100}%;background:${wc(w.id)}"></div></div><span>${dd(h[w.id])}</span></div><div class="small" style="margin-top:-6px">${cats().map(c=>esc(c.corto)+': '+dd(ht[w.id]?.[c.id]||0)).join(' · ')}</div>`).join('');
   const act=ws.filter(w=>w.activo!==false).map(w=>h[w.id]);
@@ -253,6 +276,7 @@ function verTurno(id,keep){
   const t=turnos.find(x=>x.id===id),dlg=$('#dlg');if(!t){dlg.close();return}
   const draftTxt=keep?($('#ntxt')?.value||''):'',draftW=keep?($('#nw')?.value||''):'';
   openId=id;dlg.dataset.mode='ver';
+  if(!boss){const ks=['t:'+id,...notas.filter(n=>deT(n,t)&&n.respuesta).map(n=>'n:'+n.id)];if(ks.some(k=>avisos().some(x=>x.k===k))){marcarVisto(ks);setTimeout(renderAvisos)}}
   const ns=notas.filter(n=>deT(n,t)).sort((a,b)=>a.creado-b.creado);
   dlg.innerHTML=`<div class="dh2"><div><h2>${esc(fd(t.inicio))} – ${esc(fd(endOf(t)))}</h2><p class="small" style="margin:4px 0 0">${esc(cat(tipoOf(t)).nombre)} · ${estado(t)} · ${dias(t)} días</p></div><button id="cerrar" aria-label="Cerrar">✕</button></div>
   <div class="db">
@@ -288,7 +312,7 @@ function editor(id,tipo){
     <div class="row"><label>Trabajador A<select id="ea" required>${opts(t.pareja?.[0])}</select></label><label>Trabajador B<select id="eb" required>${opts(t.pareja?.[1])}</select></label></div>
     <div class="row"><label>Días trabajados por A<input type="number" id="ha" min="0" step="0.5" value="${t.pareja?.[0]&&old?hrsT(t,t.pareja[0]):dias(t)}"></label><label>Días trabajados por B<input type="number" id="hb" min="0" step="0.5" value="${t.pareja?.[1]&&old?hrsT(t,t.pareja[1]):dias(t)}"></label></div>
     <div id="cwrap"${tipo==='muestreo'?'':' hidden'}><strong>Centros a muestrear</strong><div class="cks">${centros||'<p class="small">No hay centros activos. Agrégalos en “Trabajadores y centros”.</p>'}</div></div>
-    <label>Indicaciones para la pareja<textarea id="ec" maxlength="1000">${esc(t.comentario||'')}</textarea></label>
+    <label>Indicaciones para la pareja (los trabajadores verán un aviso)<textarea id="ec" maxlength="1000">${esc(t.comentario||'')}</textarea></label>
     ${old?'<label>Motivo del cambio (queda en el historial)<input id="em" maxlength="300" placeholder="Ej.: cambio por licencia médica"></label>':''}
     <p class="warn" id="eerr"></p>
     <div class="acts"><button class="pri">Guardar turno</button><button type="button" id="cancel">Cancelar</button></div>
@@ -320,6 +344,7 @@ async function guardarTurno(){
   if(!old){const igual=sug.slice().sort().join()===[a,b].sort().join();txt=`Turno de ${cat(tipo).corto.toLowerCase()} asignado a ${wn(a)} y ${wn(b)}`+(igual?' (según la sugerencia)':` (la sugerencia era ${sug.map(wn).join(' y ')})`)}
   else{const c=[];if(old.pareja.slice().sort().join()!==[a,b].sort().join())c.push(`pareja ${old.pareja.map(wn).join(' y ')} → ${wn(a)} y ${wn(b)}`);if(tipoOf(old)!==tipo)c.push(`faena ${cat(tipoOf(old)).corto} → ${cat(tipo).corto}`);if(old.inicio!==ini||dias(old)!==d)c.push(`fechas ${fd(old.inicio)}–${fd(endOf(old))} → ${fd(ini)}–${fd(fin)}`);if((old.centros||[]).slice().sort().join()!==centros.slice().sort().join())c.push('centros actualizados');if(JSON.stringify(old.diasW||{})!==JSON.stringify(data.diasW))c.push('días trabajados ajustados');if((old.comentario||'')!==data.comentario)c.push('indicaciones actualizadas');const m=$('#em').value.trim();txt=(c.length?'Cambio: '+c.join('; '):'Turno revisado sin cambios')+(m?'. Motivo: '+m:'')}
   data.historial=[...(old?.historial||[]),{t:Date.now(),txt}];
+  if(data.comentario&&data.comentario!==(old?.comentario||''))data.comentarioT=Date.now();else if(old?.comentarioT)data.comentarioT=old.comentarioT;
   const nid=id||uidGen('t');
   try{await db.doc('turnos/'+nid).set(data);const p=pd(ini);month=new Date(p.getFullYear(),p.getMonth(),1);turnos=turnos.filter(t=>t.id!==nid).concat({id:nid,...data});renderAll();verTurno(nid)}
   catch(e){err.textContent='No se pudo guardar: '+(e?.message||e)}
@@ -385,6 +410,8 @@ async function borrarTodo(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,tr[data-t]');if(!b)return;
   if(b.dataset.tab){tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));['cal','reg','cfg'].forEach(v=>$('#v-'+v).hidden=v!==tab);if(tab==='cfg'&&!draft)renderCfg();return}
+  if(b.id==='leidos'){marcarVisto(avisos().map(x=>x.k));renderAvisos();return}
+  if(b.id==='permN'){try{Notification.requestPermission().then(renderAvisos)}catch{}return}
   if(b.dataset.edit){if(boss)editor(b.dataset.edit);return}
   if(b.dataset.t&&!b.closest('dialog')){verTurno(b.dataset.t);return}
   if(b.id==='prev'){month=new Date(month.getFullYear(),month.getMonth()-1,1);renderCal();return}
@@ -417,7 +444,7 @@ document.addEventListener('click',e=>{
   renderCfg();
 });
 document.addEventListener('input',e=>{const k=e.target.dataset?.k;if(k&&draft)setK(k,e.target.type==='checkbox'?e.target.checked:e.target.value)});
-document.addEventListener('change',e=>{const k=e.target.dataset?.k;if(k&&draft&&e.target.type==='checkbox')setK(k,e.target.checked)});
+document.addEventListener('change',e=>{if(e.target.id==='yo'){yo=e.target.value;LS.set('tq_yo',yo);renderAvisos();return}const k=e.target.dataset?.k;if(k&&draft&&e.target.type==='checkbox')setK(k,e.target.checked)});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='eform')guardarTurno();if(e.target.id==='nform')enviarNota();if(e.target.id==='lform')ingresar()});
 $('#dlg').addEventListener('close',()=>{openId=null});
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,dialog'))return;if(e.key==='ArrowLeft')$('#prev').click();if(e.key==='ArrowRight')$('#next').click()});
